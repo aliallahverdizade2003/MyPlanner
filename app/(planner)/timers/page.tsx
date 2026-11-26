@@ -1,0 +1,1 @@
+import {TimersPage} from '@/features/tracking/timers';export default async function Page({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){const params=await searchParams;return <TimersPage initialProject={typeof params.project==='string'?params.project:''} initialManual={params.manual==='1'}/ >}

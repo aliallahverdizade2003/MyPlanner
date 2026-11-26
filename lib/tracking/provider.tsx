@@ -92,14 +92,16 @@ export function TrackingProvider({ children, userId }: { children: ReactNode; us
   }, [online, refresh, timerRevision]);
 
   useEffect(() => {
+    if (!snapshot.timer) return;
     const tick = () => setNowMs(Date.now() + clockOffset.current);
-    const id = window.setInterval(tick, 300);
+    const id = window.setInterval(tick, 1000);
     tick();
     return () => window.clearInterval(id);
-  }, []);
+  }, [snapshot.timer]);
 
   useEffect(() => {
     if (!online) return;
+    const requests = requestVersion;
     const client = createBrowserClient();
     const onUpdate = () => { void refresh(); };
     const channel = client.channel(`planner-time-${userId}`)
@@ -111,7 +113,7 @@ export function TrackingProvider({ children, userId }: { children: ReactNode; us
     document.addEventListener("visibilitychange", onVisible);
     const poll = window.setInterval(onVisible, 30_000);
     return () => {
-      ++requestVersion.current;
+      ++requests.current;
       document.removeEventListener("visibilitychange", onVisible);
       window.clearInterval(poll);
       void client.removeChannel(channel);

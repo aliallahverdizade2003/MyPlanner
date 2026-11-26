@@ -1,0 +1,1 @@
+import {ProjectsPage} from '@/features/tracking/projects';export default async function Page({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){const params=await searchParams;return <ProjectsPage initialOpen={params.new==='1'}/ >}
