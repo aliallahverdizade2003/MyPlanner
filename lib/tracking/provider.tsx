@@ -4,8 +4,6 @@ import {
   createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode,
 } from "react";
 import { useData } from "@/lib/data/provider";
-import { createBrowserClient } from "@/lib/supabase/browser";
-import { readTimerCache, writeTimerCache } from "./cache";
 import { pomodoroRemaining } from "./metrics";
 import type { TimerCommand, TimerSnapshot } from "./types";
 
@@ -24,7 +22,7 @@ const Context = createContext<TrackingContext | null>(null);
 const blank: TimerSnapshot = { sessions: [], timer: null, serverNow: "" };
 
 export function TrackingProvider({ children, userId }: { children: ReactNode; userId: string }) {
-  const { online, queueTimer, pendingTimer, timerRevision } = useData();
+  const { online, pendingTimer, timerRevision } = useData();
   const [snapshot, setSnapshot] = useState(blank);
   const [nowMs, setNowMs] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -36,7 +34,6 @@ export function TrackingProvider({ children, userId }: { children: ReactNode; us
   const transition = useRef<{ key: string; at: number } | null>(null);
 
   const refresh = useCallback(async () => {
-    if (!navigator.onLine) return;
     const version = ++requestVersion.current;
     const sessions: TimerSnapshot["sessions"] = [];
     let next: string | null = null;
@@ -61,24 +58,11 @@ export function TrackingProvider({ children, userId }: { children: ReactNode; us
       } while (next);
       const latest = { sessions, timer, serverNow };
       setSnapshot(latest);
-      void writeTimerCache(userId, latest).catch(() => {});
     } catch (cause) {
       if (requestVersion.current === version) setError(cause instanceof Error ? cause.message : "خواندن تایمر ممکن نیست.");
     } finally {
       if (requestVersion.current === version) setLoading(false);
     }
-  }, [userId]);
-
-  useEffect(() => {
-    let visible = true;
-    const version = requestVersion.current;
-    void readTimerCache(userId).then((cached) => {
-      if (visible && cached && requestVersion.current === version) {
-        setSnapshot(cached);
-        setLoading(false);
-      }
-    }).catch(() => {});
-    return () => { visible = false; };
   }, [userId]);
 
   useEffect(() => {
@@ -102,13 +86,8 @@ export function TrackingProvider({ children, userId }: { children: ReactNode; us
   useEffect(() => {
     if (!online) return;
     const requests = requestVersion;
-    const client = createBrowserClient();
+
     const onUpdate = () => { void refresh(); };
-    const channel = client.channel(`planner-time-${userId}`)
-      .on("postgres_changes", {
-        event: "*", schema: "public", table: "planner_time_sessions", filter: `user_id=eq.${userId}`,
-      }, onUpdate)
-      .subscribe((status) => { if (status === "SUBSCRIBED") onUpdate(); });
     const onVisible = () => { if (document.visibilityState === "visible") onUpdate(); };
     document.addEventListener("visibilitychange", onVisible);
     const poll = window.setInterval(onVisible, 30_000);
@@ -116,7 +95,7 @@ export function TrackingProvider({ children, userId }: { children: ReactNode; us
       ++requests.current;
       document.removeEventListener("visibilitychange", onVisible);
       window.clearInterval(poll);
-      void client.removeChannel(channel);
+
     };
   }, [online, refresh, userId]);
 
@@ -127,13 +106,6 @@ export function TrackingProvider({ children, userId }: { children: ReactNode; us
     setError(null);
     try {
       const operationId = crypto.randomUUID();
-      if (!online || !navigator.onLine) {
-        if (command.action !== "manual") throw new Error("کنترل و ویرایش تایمر به اینترنت نیاز دارد.");
-        const allowOverlap = !!command.startedAt;
-        if (allowOverlap && !window.confirm("هم‌پوشانی در حالت آفلاین قابل بررسی نیست. آیا این بازه در صف ذخیره شود؟")) return false;
-        await queueTimer({ ...command, operationId, allowOverlap });
-        return true;
-      }
       const send = (payload: TimerCommand & { operationId: string }) => fetch("/api/timer", {
         method: "POST",
         cache: "no-store",
@@ -159,7 +131,7 @@ export function TrackingProvider({ children, userId }: { children: ReactNode; us
       acting.current = false;
       setBusy(false);
     }
-  }, [online, queueTimer, refresh, userId]);
+  }, [refresh, userId]);
 
   const timer = snapshot.timer;
   useEffect(() => {

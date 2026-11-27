@@ -1,1 +1,0 @@
--- No personal records are seeded. Every account starts empty.

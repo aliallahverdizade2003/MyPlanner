@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 const config: NextConfig = {
+  serverExternalPackages:['@electric-sql/pglite','proper-lockfile'],
   poweredByHeader: false,
   async headers() {
     return [

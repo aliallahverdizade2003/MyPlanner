@@ -6,11 +6,7 @@ import remarkGfm from 'remark-gfm';
 
 const root = new URL('../', import.meta.url);
 const read = (file, encoding) => readFile(new URL(file, root), encoding);
-const chapters = [
-  ['user', 'USER_GUIDE_FA.md', 'آموزش استفاده'],
-  ['features', 'FEATURES.md', 'امکانات و محدودیت‌ها'],
-  ['deploy', 'DEPLOYMENT.md', 'راه‌اندازی و انتشار'],
-];
+const chapters = [['install','../README.md','نصب و اجرای محلی'],['user','USER_GUIDE_FA.md','آموزش امکانات برنامه']];
 const contents = [];
 const navigation = [];
 for (const [id, file, label] of chapters) {

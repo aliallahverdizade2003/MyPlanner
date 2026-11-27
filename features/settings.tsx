@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useData } from "@/lib/data/provider";
-import { createBrowserClient } from "@/lib/supabase/browser";
+
 import { cards } from "@/lib/navigation";
 import { Panel, PageHeader, Button } from "@/components/ui";
 import { TransferPanel } from "./transfer";
@@ -17,23 +17,6 @@ export function SettingsPage() {
     } catch {
       set("مقدار واردشده معتبر نیست یا ذخیره‌سازی ممکن نشد.");
     }
-  }
-  async function logout() {
-    if (
-      d.pending &&
-      !window.confirm(
-        "تغییراتی در صف ارسال دارید. برای ارسال آن‌ها باید دوباره با همین حساب وارد شوید. خارج می‌شوید؟",
-      )
-    )
-      return;
-    const { error } = await createBrowserClient().auth.signOut({
-      scope: "local",
-    });
-    if (error) {
-      set("خروج انجام نشد. اتصال را بررسی کنید.");
-      return;
-    }
-    window.location.replace("/login");
   }
   return (
     <>
@@ -177,43 +160,8 @@ export function SettingsPage() {
             </label>
           </div>
         </Panel>
-        <Panel>
-          <h2>همگام‌سازی</h2>
-          <p>
-            {d.online ? "متصل" : "آفلاین"} · {d.pending.toLocaleString("fa-IR")}{" "}
-            عملیات در صف
-          </p>
-          <Button
-            variant="outline"
-            onClick={() =>
-              void d.refresh().catch(() => set("دریافت اطلاعات انجام نشد."))
-            }
-          >
-            دریافت آخرین تغییرات
-          </Button>
-          {d.conflicts.map((c) => (
-            <div className="notice" key={c.operationId}>
-              <p>{c.reason}</p>
-              <details>
-                <summary>مشاهدهٔ تغییر ذخیره‌شدهٔ دستگاه</summary>
-                <pre dir="ltr">{JSON.stringify(c.operation, null, 2)}</pre>
-              </details>
-              <div className="actions">
-                <button onClick={() => void d.retryConflict(c.operationId)}>
-                  ارسال مجدد تغییر من
-                </button>
-                <button onClick={() => void d.discardConflict(c.operationId)}>
-                  پذیرش نسخهٔ سرور
-                </button>
-              </div>
-            </div>
-          ))}
-        </Panel>
-        <TransferPanel />
-        <Panel>
-          <h2>حساب کاربری</h2>
-          <button onClick={logout}>خروج از این دستگاه</button>
-        </Panel>
+        <Panel><h2>فایل شخصی</h2><p>اطلاعات در فایل MyPlanner/planner.json در پوشهٔ کاربر لپ‌تاپ ذخیره می‌شود. برای پشتیبان کامل، پس از بستن برنامه یک کپی از این فایل بگیرید.</p></Panel>
+        <TransferPanel/>
       </div>
     </>
   );

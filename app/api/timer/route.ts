@@ -1,53 +1,18 @@
 import { NextResponse } from "next/server";
-import { createServerClient } from "@/lib/supabase/server";
+import {database,write} from "@/lib/local/store";
 import { timerCommandSchema } from "@/lib/tracking/validation";
-
-const projection = "id,project_id,task_id,source,status,title,note,tags,local_date,manual_duration_seconds,started_at,finished_at,pomodoro,created_at,updated_at,segments:planner_time_segments(id,started_at,ended_at)";
-const pageSize = 300;
 
 function response(body: object, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
-async function account(request: Request) {
-  const client = await createServerClient();
-  const { data: { user }, error } = await client.auth.getUser();
-  if (error && error.status && error.status >= 500) {
-    return response({ error: "سرویس ورود فعلاً در دسترس نیست." }, 503);
-  }
-  if (!user || request.headers.get("x-planner-user") !== user.id) {
-    return response({ error: "وارد همان حساب کاربری شوید و دوباره تلاش کنید." }, 401);
-  }
-  return { client, userId: user.id };
-}
-
-export async function GET(request: Request) {
-  const session = await account(request);
-  if (session instanceof Response) return session;
-  const after = new URL(request.url).searchParams.get("after");
-  if (after && !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(after)) {
-    return response({ error: "صفحهٔ درخواست‌شده معتبر نیست." }, 400);
-  }
-
-  const query = session.client.from("planner_time_sessions")
-    .select(projection).eq("user_id", session.userId).is("deleted_at", null)
-    .order("started_at", { referencedTable: "segments", ascending: true });
-  let history = query.eq("status", "completed").order("id", { ascending: true }).limit(pageSize);
-  if (after) history = history.gt("id", after);
-
-  const active = after ? Promise.resolve({ data: null, error: null }) :
-    session.client.from("planner_time_sessions").select(projection).eq("user_id", session.userId)
-      .is("deleted_at", null).in("status", ["running", "paused"])
-      .order("started_at", { referencedTable: "segments", ascending: true }).maybeSingle();
-
-  const [sessions, timer] = await Promise.all([history, active]);
-  if (sessions.error || timer.error) return response({ error: "دریافت جلسه‌ها با خطا روبه‌رو شد." }, 503);
-  return response({
-    sessions: sessions.data,
-    timer: timer.data,
-    serverNow: new Date().toISOString(),
-    next: sessions.data.length === pageSize ? sessions.data.at(-1)?.id : null,
-  });
+export async function GET(request: Request){
+ const after=new URL(request.url).searchParams.get('after');
+ const db=await database();
+ const projection="select s.*, s.local_date::text as local_date, coalesce((select jsonb_agg(to_jsonb(g) order by started_at) from planner_time_segments g where g.session_id=s.id),'[]') as segments from planner_time_sessions s where s.deleted_at is null ";
+ const sessions=(await db.query<{id:string}>(projection+"and status='completed' and ($1::uuid is null or id>$1::uuid) order by id limit 300",[after])).rows;
+ const timer=after?null:(await db.query(projection+"and status in ('running','paused')")).rows[0]??null;
+ return response({sessions,timer,serverNow:new Date().toISOString(),next:sessions.length===300?sessions.at(-1)?.id:null});
 }
 
 async function readBody(request: Request) {
@@ -79,13 +44,12 @@ const knownErrors: Record<string, [number, string]> = {
 };
 
 export async function POST(request: Request) {
-  const session = await account(request);
-  if (session instanceof Response) return session;
+
   const parsed = timerCommandSchema.safeParse(await readBody(request).catch(() => null));
   if (!parsed.success) return response({ error: "اطلاعات تایمر یا ثبت دستی معتبر نیست." }, 422);
 
-  const { error } = await session.client.rpc("planner_timer_command", { command: parsed.data });
-  if (!error) return response({ ok: true });
+  let error:{code:string;message:string};
+  try{await write(tx=>tx.query("select planner_timer_command($1::jsonb)",[JSON.stringify(parsed.data)]));return response({ok:true})}catch(e){error=e as typeof error}
   const known = knownErrors[error.message];
   if (known) return response({ code: error.message, error: known[1] }, known[0]);
   if (["22023", "22003", "22007", "22P02", "23505", "23514", "23503"].includes(error.code)) {

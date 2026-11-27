@@ -100,7 +100,7 @@ export default function Shell({
             {data.pending
               ? "در صف ارسال · " + data.pending
               : data.online
-                ? "متصل"
+                ? "روی لپ‌تاپ"
                 : "آفلاین"}
           </span>
         </header>
