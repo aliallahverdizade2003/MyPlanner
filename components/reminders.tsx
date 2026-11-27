@@ -83,18 +83,6 @@ export function Reminders() {
           });
       }
       const dailyAlerts: { key: string; title: string }[] = [];
-      const overdue = records.filter(
-        (r) =>
-          r.kind === "task" &&
-          r.data.due_at &&
-          Date.parse(String(r.data.due_at)) < now - 60000 &&
-          !["done", "cancelled"].includes(String(r.data.status)),
-      );
-      if (overdue.length)
-        dailyAlerts.push({
-          key: "overdue-" + day,
-          title: "کار عقب‌افتاده · " + overdue.length.toLocaleString("fa-IR"),
-        });
       if (records.some((r) => r.kind === "study_settings" && r.data.enabled)) {
         const study = readStudy(records);
         for (const review of study.reviews) {

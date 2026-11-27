@@ -1,5 +1,6 @@
 "use client";
 
+import { ArchiveTabs } from "@/features/tracking/archive";
 import { Button } from "@/components/ui";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
@@ -123,6 +124,9 @@ export function ReviewsExamsPanel({ data, today, subjectId, format, actions, act
 }) {
   const topics = data.topics.filter((topic) => !subjectId || topic.subject_id === subjectId);
   const topicIds = new Set(topics.map((topic) => topic.id));
+  const [reviewHistory, setReviewHistory] = useState(false);
+  const [examHistory, setExamHistory] = useState(false);
+  const complete = (r: StudyReview) => reviewDates(r).every((date) => r.completed_dates.includes(date));
   const reviews = data.reviews.filter((review) => topicIds.has(review.topic_id));
   const exams = data.exams.filter((exam) => !subjectId || !exam.subject_id || exam.subject_id === subjectId);
   const flagged = topics.filter((topic) => topic.needs_review && !reviews.some((review) => review.topic_id === topic.id && reviewDates(review).some((key) => !review.completed_dates.includes(key))));
@@ -138,15 +142,16 @@ export function ReviewsExamsPanel({ data, today, subjectId, format, actions, act
             <Button type="button" onClick={newReview} disabled={actions.busy}><Plus size={16} />ساخت برنامهٔ مرور</Button>
           )}
         </div>
+        <ArchiveTabs history={reviewHistory} onChange={setReviewHistory} label="مرورهای انجام‌شده" count={reviews.filter(complete).length} />
         {!topics.length && <p className={styles.meta}>پس از افزودن مبحث می‌توانید برای آن برنامهٔ مرور بسازید.</p>}
         {topics.length > 0 && !reviews.length && <p className={styles.meta}>هنوز برنامهٔ مروری ثبت نشده است.</p>}
-        {flagged.map((topic) => (
+        {!reviewHistory && flagged.map((topic) => (
           <div className={`row ${styles.reviewCard}`} key={topic.id}>
             <div><strong>{topic.title}</strong><p className={styles.due}>نیاز به مرور دارد</p></div>
             <Button type="button" variant="secondary" onClick={() => actions.open({ kind: "study_review", defaults: { topic_id: topic.id } })} disabled={actions.busy}>ساخت برنامهٔ مرور</Button>
           </div>
         ))}
-        {reviews.map((review) => {
+        {reviews.filter((r) => complete(r) === reviewHistory).map((review) => {
           const topic = topics.find((item) => item.id === review.topic_id);
           const dates = reviewDates(review);
           const next = dates.find((key) => !review.completed_dates.includes(key));
@@ -180,8 +185,9 @@ export function ReviewsExamsPanel({ data, today, subjectId, format, actions, act
           <h2>آزمون‌ها</h2>
           <Button type="button" onClick={newExam} disabled={actions.busy}><Plus size={16} />افزودن آزمون</Button>
         </div>
+        <ArchiveTabs history={examHistory} onChange={setExamHistory} label="آزمون‌های گذشته" count={exams.filter((e) => e.date < today).length} />
         {!exams.length && <p className={styles.meta}>هنوز تاریخ آزمونی ثبت نشده است.</p>}
-        {exams.toSorted((a, b) => a.date.localeCompare(b.date)).map((exam) => {
+        {exams.filter((e) => (e.date < today) === examHistory).toSorted((a, b) => a.date.localeCompare(b.date)).map((exam) => {
           const subjects = data.subjects.filter((subject) => !exam.subject_id || subject.id === exam.subject_id);
           const subjectIds = new Set(subjects.map((subject) => subject.id));
           const resources = data.resources.filter((item) => subjectIds.has(item.subject_id));

@@ -45,7 +45,7 @@ export function Summary({
   }
   const tasks = records.filter((r) => r.kind === "task" && r.data.smart);
   const open = tasks.filter((r) => r.data.due_at && !["done", "cancelled"].includes(String(r.data.status)));
-  const nearest = [...open].sort((a, b) => Date.parse(String(a.data.due_at)) - Date.parse(String(b.data.due_at)))[0];
+  const nearest = open.filter((r) => Date.parse(String(r.data.due_at)) > Date.now()).sort((a, b) => Date.parse(String(a.data.due_at)) - Date.parse(String(b.data.due_at)))[0];
   const cutoff = Math.min(Date.now(), +dayStart(end, ZONE));
   const lateIds = new Set(records.filter((r) => r.kind === "event" && r.data.task_id &&
     Date.parse(String(r.data.end_at)) < cutoff && !Object.values(outcomes(r)).some((o) => o.state === "done")

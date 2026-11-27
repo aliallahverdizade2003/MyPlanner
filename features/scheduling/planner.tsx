@@ -1,4 +1,5 @@
 "use client";
+import { taskInHistory, useArchiveClock } from "@/features/tracking/archive";
 
 import { useMemo, useState, type FormEvent } from "react";
 import { Button, Field, Panel } from "@/components/ui";
@@ -92,10 +93,11 @@ export function PlannerPanel({
   onClose: () => void;
 }) {
   const { records, saveMany } = useData();
-  const availableTasks = useMemo(() => records.filter(({ kind, data }) =>
-    kind === "task" && data.status !== "done" && data.status !== "cancelled" && data.schedule_type !== "fixed" &&
-    readNumber(data, "estimated_seconds") > 0,
-  ), [records]);
+  const now = useArchiveClock(records);
+  const availableTasks = useMemo(() => records.filter((r) =>
+    r.kind === "task" && !taskInHistory(r, now) && r.data.schedule_type !== "fixed" &&
+    readNumber(r.data, "estimated_seconds") > 0,
+  ), [records, now]);
   const templates = [...builtInTemplates, ...records.filter(({ kind }) => kind === "template").map(getTemplate)];
   const [chosen, setChosen] = useState(initialTemplate ?? "");
   const template = templates.find(({ id }) => id === chosen);

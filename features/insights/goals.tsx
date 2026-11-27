@@ -1,4 +1,5 @@
 "use client";
+import { ArchiveTabs } from "@/features/tracking/archive";
 
 import { useState, type FormEvent } from "react";
 import { Plus, Target } from "lucide-react";
@@ -163,10 +164,14 @@ export function GoalsPage() {
   const { today, digits } = useInsightLocale();
   const [editor, setEditor] = useState<PlannerRecord | null | undefined>(undefined);
   const [day, setDay] = useState("");
-  const goals = records.filter(({ kind }) => kind === "goal");
+  const [history, setHistory] = useState(false);
+  const past = (r: PlannerRecord) => !!r.data.end_date && String(r.data.end_date) < today;
+  const all = records.filter(({ kind }) => kind === "goal");
+  const goals = all.filter((r) => past(r) === history);
   return <div className="stack">
     <PageHeader title="اهداف" description="هدف‌های زمانی و قابل اندازه‌گیری برای هر پروژه"
       actions={<Button onClick={() => setEditor(null)}><Plus size={17} /> هدف تازه</Button>} />
+    <ArchiveTabs history={history} onChange={setHistory} label="اهداف گذشته" count={all.filter(past).length} />
     {editor !== undefined && <GoalEditor key={editor?.id ?? "new"} entry={editor} onClose={() => setEditor(undefined)} />}
     {goals.length > 0 && <Panel>
       <JalaliDateInput label="نمایش پیشرفت در تاریخ" value={day || today} onChange={setDay} digits={digits} />
@@ -174,7 +179,7 @@ export function GoalsPage() {
     {goals.length > 0 ? <div className={styles.cardGrid}>
       {goals.map((goal) => <GoalSummary key={goal.id} goal={goal} asOf={day || today} onEdit={() => setEditor(goal)} />)}
     </div> : !loading && editor === undefined && <Panel>
-      <EmptyState icon={Target} title="هنوز هدفی ایجاد نکرده‌اید."
+      <EmptyState icon={Target} title={history ? "بایگانی خالی است." : "هنوز هدفی ایجاد نکرده‌اید."}
         action={<Button onClick={() => setEditor(null)}>ایجاد اولین هدف</Button>} />
     </Panel>}
   </div>;

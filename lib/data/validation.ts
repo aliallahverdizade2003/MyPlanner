@@ -45,7 +45,7 @@ const schemas = {
   project: z.strictObject({
     title, description: text, color: color.optional(), icon: label, category: label, priority: priority.optional(),
     status: z.enum(["active", "paused", "archived"]).optional(), start_date: optionalDate, end_date: optionalDate,
-    archived_at: optionalTimestamp, note: text,
+    archived_at: optionalTimestamp, completed_at: optionalTimestamp, note: text,
   }).refine(row => !row.start_date || !row.end_date || row.start_date <= row.end_date),
   task: z.strictObject({ ...smartFields,
     title, description: text, project_id: reference, parent_task_id: reference,

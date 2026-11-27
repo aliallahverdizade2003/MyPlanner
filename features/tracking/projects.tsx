@@ -7,7 +7,8 @@ import { Badge, Button, EmptyState, Field, PageHeader, Panel } from "@/component
 import { JalaliDateInput } from "@/features/scheduling/date-input";
 import { useData } from "@/lib/data/provider";
 import type { PlannerRecord } from "@/lib/data/types";
-import { formatJalali } from "@/lib/dates";
+import { ArchiveTabs, useArchiveClock } from "./archive";
+import { dateKey, formatJalali } from "@/lib/dates";
 import { elapsedSeconds, formatDuration } from "@/lib/tracking/metrics";
 import { useTracking } from "@/lib/tracking/provider";
 import {
@@ -40,6 +41,7 @@ function ProjectForm({ project, onClose }: { project?: PlannerRecord; onClose: (
         start_date: start || undefined,
         end_date: end || undefined,
         note: formText(form, "note"),
+        completed_at: status === "archived" ? project?.data.completed_at : undefined,
         archived_at: status === "archived" ? readText(project, "archived_at", new Date().toISOString()) : undefined,
       }, project?.id);
       onClose();
@@ -79,7 +81,10 @@ function ProjectForm({ project, onClose }: { project?: PlannerRecord; onClose: (
 export function ProjectsPage({ initialOpen = false }: { initialOpen?: boolean }) {
   const { records, loading, save, remove } = useData();
   const { sessions, timer, act, busy, online, error: timerError } = useTracking();
-  const { formatNumber } = useTrackingPreferences();
+  const { formatNumber, timeZone } = useTrackingPreferences();
+  const today = dateKey(new Date(useArchiveClock(records)), timeZone);
+  const [history, setHistory] = useState(false);
+  const past = (r: PlannerRecord) => r.data.status === "archived" || String(r.data.end_date || "9999") < today;
   const [editor, setEditor] = useState<string | null>(initialOpen ? "new" : null);
   const [selected, setSelected] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -93,7 +98,7 @@ export function ProjectsPage({ initialOpen = false }: { initialOpen?: boolean })
     return values;
   }, [sessions]);
   const visible = projects.filter((project) => {
-    return (!filter || readText(project, "status", "active") === filter)
+    return past(project) === history && (!filter || readText(project, "status", "active") === filter)
       && [getTitle(project), readText(project, "description"), readText(project, "category")]
         .some((value) => value.toLocaleLowerCase("fa").includes(search.trim().toLocaleLowerCase("fa")));
   }).sort((first, second) => {
@@ -102,12 +107,13 @@ export function ProjectsPage({ initialOpen = false }: { initialOpen?: boolean })
     return second.created_at.localeCompare(first.created_at);
   });
 
-  async function setArchived(project: PlannerRecord) {
+  async function setArchived(project: PlannerRecord, completed = false) {
     const archived = readText(project, "status") === "archived";
     setError("");
     try {
       await save("project", {
         ...project.data, status: archived ? "active" : "archived",
+        completed_at: completed ? new Date().toISOString() : undefined,
         archived_at: archived ? undefined : new Date().toISOString(),
       }, project.id);
     } catch (cause) {
@@ -136,6 +142,7 @@ export function ProjectsPage({ initialOpen = false }: { initialOpen?: boolean })
     <div className="stack">
       <PageHeader title="پروژه‌ها" description="زمان، کارها و اهداف هر پروژه را یک‌جا ببینید."
         actions={<Button onClick={() => setEditor("new")}><Plus size={18} /> افزودن پروژه</Button>} />
+      <ArchiveTabs history={history} onChange={(v) => {setHistory(v); setFilter(""); setSelected(null);}} label="پروژه‌های پایان‌یافته و بایگانی" count={projects.filter(past).length} />
       {editor && <ProjectForm key={editor} project={editProject} onClose={() => setEditor(null)} />}
       {error && <p role="alert" className="notice">{error}</p>}
       {timerError && <p role="alert" className="notice">{timerError}</p>}
@@ -164,7 +171,7 @@ export function ProjectsPage({ initialOpen = false }: { initialOpen?: boolean })
                       <h2>{getTitle(project)}</h2>
                       {readText(project, "category") && <small className="muted">{readText(project, "category")}</small>}
                     </div>
-                    <Badge tone={status === "active" ? "green" : "neutral"}>{projectStatuses[status]}</Badge>
+                    <Badge tone={status === "active" ? "green" : "neutral"}>{project.data.completed_at ? "انجام‌شده" : status !== "archived" && past(project) ? "پایان‌یافته" : projectStatuses[status]}</Badge>
                   </div>
                   {readText(project, "description") && <p>{readText(project, "description")}</p>}
                   <p className="muted">{formatNumber(formatDuration(totals.get(project.id) ?? 0))} ثبت‌شده</p>
@@ -174,6 +181,7 @@ export function ProjectsPage({ initialOpen = false }: { initialOpen?: boolean })
                       : <Button type="button" size="sm" disabled={busy || !online} onClick={() => void act({ action: "start", projectId: project.id })}><Play size={15} /> {timer ? "تعویض تایمر" : "شروع تایمر"}</Button>)}
                     <Button variant="outline" size="sm" onClick={() => setSelected(selected === project.id ? null : project.id)}>جزئیات</Button>
                     <Button variant="ghost" size="sm" onClick={() => setEditor(project.id)}>ویرایش</Button>
+                    {status !== "archived" && <Button size="sm" variant="outline" onClick={() => void setArchived(project, true)}>تکمیل پروژه</Button>}
                     <Button variant="ghost" title={status === "archived" ? "بازگردانی پروژه" : "بایگانی پروژه"}
                       size="sm" onClick={() => void setArchived(project)}><Archive size={15} /> {status === "archived" ? "بازگردانی" : "بایگانی"}</Button>
                     <Button variant="ghost" size="sm" onClick={() => void deleteProject(project)}>حذف</Button>

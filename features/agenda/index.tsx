@@ -36,6 +36,7 @@ import { Devotion } from "./devotion";
 import { Summary } from "./summary";
 import { actual, outcomes } from "./engine";
 import { ZONE } from "./term";
+import { taskInHistory } from "@/features/tracking/archive";
 const tabs = {
   day: "برنامهٔ روز",
   week: "نمای هفته",
@@ -74,7 +75,7 @@ export function Agenda() {
   const jobs = deadlines
     .filter(
       (r) =>
-        !["done", "cancelled"].includes(String(r.data.status)),
+        !taskInHistory(r, +now),
     )
     .sort(
       (a, b) =>

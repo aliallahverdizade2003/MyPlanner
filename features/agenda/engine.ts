@@ -60,7 +60,7 @@ export function reflow(records: PlannerRecord[], now = Date.now()) {
     (r) =>
       r.kind === "task" &&
       r.data.smart &&
-      r.data.due_at &&
+      Date.parse(String(r.data.due_at)) > now &&
       !["done", "cancelled"].includes(String(r.data.status)),
   );
   const weight = (r: PlannerRecord) =>
@@ -167,6 +167,7 @@ export function reflow(records: PlannerRecord[], now = Date.now()) {
       const choices = slots
         .filter(
           (s) =>
+            (!t.data.scheduled_date || s.day >= String(t.data.scheduled_date)) &&
             (weekday(s.day) !== 3 || t.data.urgent) &&
             (s.rank < 2 ||
               (t.data.night &&

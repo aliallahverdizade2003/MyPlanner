@@ -1,4 +1,5 @@
 "use client";
+import { ArchiveTabs } from "@/features/tracking/archive";
 
 import Link from "next/link";
 import { GraduationCap, Plus } from "lucide-react";
@@ -91,7 +92,10 @@ function ExceptionsForm({
 export function UniversityPage() {
   const { records, loading, remove } = useData();
   const prefs = schedulePreferences(records);
-  const classes = records.filter(({ kind }) => kind === "class").sort((a, b) =>
+  const [history, setHistory] = useState(false);
+  const past = (r: PlannerRecord) => String(r.data.end_date) < prefs.today;
+  const all = records.filter(({ kind }) => kind === "class");
+  const classes = all.filter((r) => past(r) === history).sort((a, b) =>
     readString(b.data, "start_date").localeCompare(readString(a.data, "start_date")),
   );
   const [editing, setEditing] = useState<PlannerRecord | "new">();
@@ -122,13 +126,14 @@ export function UniversityPage() {
       actions={<div className="actions">{create}<Button variant="secondary" onClick={() => {
         setHoliday(true); setEditing(undefined);
       }}>ثبت تعطیلی</Button></div>} />
+    <ArchiveTabs history={history} onChange={setHistory} label="کلاس‌های پایان‌یافته" count={all.filter(past).length} />
     {editing && <ClassEditor key={editing === "new" ? "new" : editing.id} record={editing === "new" ? undefined : editing}
       prefs={prefs} onClose={() => setEditing(undefined)} />}
     {holiday && <EventEditor key="holiday" initialDay={prefs.today} initialType="holiday" prefs={prefs} onClose={() => setHoliday(false)} />}
     <Panel className="stack">
       <div className="actions"><h2>کلاس‌ها</h2><Link href="/calendar" className="text-link">مشاهده تقویم</Link></div>
       {loading && <p role="status">در حال دریافت کلاس‌ها…</p>}
-      {!classes.length && !loading && <EmptyState icon={GraduationCap} title="هنوز کلاسی ایجاد نکرده‌اید." action={create} />}
+      {!classes.length && !loading && <EmptyState icon={GraduationCap} title={history ? "بایگانی خالی است." : "هنوز کلاسی ایجاد نکرده‌اید."} action={create} />}
       {classes.length > 0 && <ul className={styles.formList}>{classes.map((record) => {
         const { id, data } = record;
         const from = readString(data, "start_date");

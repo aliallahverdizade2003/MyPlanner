@@ -6,13 +6,15 @@ import { Badge, Button, EmptyState, Field, PageHeader, Panel } from "@/component
 import { JalaliDateInput } from "@/features/scheduling/date-input";
 import { useData } from "@/lib/data/provider";
 import type { PlannerRecord } from "@/lib/data/types";
-import { addDays, dateKey, formatClock, formatJalali, todayKey, wallDateTime } from "@/lib/dates";
+import { addDays, dateKey, formatClock, formatJalali, wallDateTime } from "@/lib/dates";
 import { elapsedSeconds, formatDuration } from "@/lib/tracking/metrics";
 import { useTracking } from "@/lib/tracking/provider";
 import {
   formError, formNumber, formTags, formText, getTitle, priorities, readNumber, readText, RecordOptions,
   taskStatuses, TextOptions, useTrackingPreferences,
 } from "./shared";
+
+import { ArchiveTabs, taskInHistory, useArchiveClock } from "./archive";
 
 const repeatOptions = { none: "بدون تکرار", daily: "هر روز", weekly: "هر هفته" };
 const scheduleOptions = { flexible: "منعطف", fixed: "ثابت" };
@@ -69,6 +71,7 @@ function TaskForm({ task, parent, initialProject, inbox, onClose }: {
         parent_task_id: parentId || undefined,
         priority: formText(form, "priority"),
         status,
+        smart: form.has("automatic") && !!due && minutes > 0 && status !== "inbox" && formText(form, "schedule_type") !== "fixed" && repeat === "none",
         estimated_seconds: Math.round(minutes * 60),
         scheduled_date: scheduled || undefined,
         due_at: due ? wallDateTime(due, formText(form, "due_time") || "23:59", timeZone).toISOString() : undefined,
@@ -112,6 +115,7 @@ function TaskForm({ task, parent, initialProject, inbox, onClose }: {
           <Field label="نوع زمان‌بندی"><select name="schedule_type" defaultValue={readText(task, "schedule_type", "flexible")}>
             <TextOptions options={scheduleOptions} />
           </select></Field>
+          <label className="row"><input type="checkbox" name="automatic" defaultChecked={task?.data.smart !== false} /> زمان‌بندی خودکار کار منعطف با موعد و تخمین زمان</label>
           <Field label="تکرار"><select name="repeat" defaultValue={readText(task, "repeat", "none")}><TextOptions options={repeatOptions} /></select></Field>
           <Field label="پایان تکرار"><JalaliDateInput value={end} onChange={setEnd} digits={digits} /></Field>
           <Field label="برچسب‌ها" hint="با ویرگول جدا کنید."><input name="tags" defaultValue={Array.isArray(task?.data.tags) ? task.data.tags.join("، ") : ""} /></Field>
@@ -141,11 +145,13 @@ export function TasksPage({ inbox = false, initialOpen = false, initialProject =
   const [changing, setChanging] = useState<string | null>(null);
   const projects = records.filter((record) => record.kind === "project");
   const tasks = records.filter((record) => record.kind === "task");
+  const [history, setHistory] = useState(false);
+  const now = useArchiveClock(records);
   const relevant = tasks.filter((task) => inbox === (task.data.status === "inbox"));
   const shown = relevant.filter((task) => {
     const matchesSearch = [getTitle(task), readText(task, "description"), readText(task, "note"),
       Array.isArray(task.data.tags) ? task.data.tags.join(" ") : ""].some((text) => text.toLocaleLowerCase("fa").includes(search.trim().toLocaleLowerCase("fa")));
-    return matchesSearch && (!project || task.data.project_id === project) && (!status || task.data.status === status)
+    return taskInHistory(task, now) === history && matchesSearch && (!project || task.data.project_id === project) && (!status || task.data.status === status)
       && (!priority || readText(task, "priority", "medium") === priority);
   }).sort((first, second) => {
     if (sort === "title") return getTitle(first).localeCompare(getTitle(second), "fa");
@@ -235,6 +241,7 @@ export function TasksPage({ inbox = false, initialOpen = false, initialProject =
       {editor && <TaskForm key={editor.task?.id ?? editor.parent?.id ?? "new"} task={editor.task} parent={editor.parent}
         initialProject={project} inbox={inbox} onClose={() => setEditor(null)} />}
       {error && <p role="alert" className="notice">{error}</p>}
+      <ArchiveTabs history={history} onChange={(value) => { setHistory(value); setStatus(""); }} label="کارهای انجام‌شده و گذشته" count={relevant.filter((r) => taskInHistory(r, now)).length} />
       {relevant.length > 0 && (
         <Panel className="form-grid">
           <Field label="جست‌وجو"><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="عنوان یا برچسب" /></Field>
@@ -257,7 +264,9 @@ export function TasksPage({ inbox = false, initialOpen = false, initialProject =
         const parent = tasks.find(({ id }) => id === task.data.parent_task_id);
         const due = readText(task, "due_at");
         const scheduled = readText(task, "scheduled_date");
-        const isLate = due && dateKey(new Date(due), timeZone) < todayKey(timeZone) && !["done", "cancelled"].includes(taskStatus);
+        const isLate = due && Date.parse(due) <= now && !["done", "cancelled"].includes(taskStatus);
+        const slots = records.filter((r) => r.kind === "event" && r.data.task_id === task.id && r.data.start_at && r.data.end_at)
+          .sort((a,b) => Date.parse(String(a.data.start_at)) - Date.parse(String(b.data.start_at)));
         const estimated = readNumber(task, "estimated_seconds");
         const logged = actual.get(task.id) ?? 0;
         return (
@@ -272,11 +281,17 @@ export function TasksPage({ inbox = false, initialOpen = false, initialProject =
                 <Badge tone={task.data.priority === "high" ? "amber" : "neutral"}>{priorities[readText(task, "priority", "medium") as keyof typeof priorities]}</Badge>
                 {isLate && <Badge tone="red">گذشته از موعد</Badge>}
               </div>
+              {slots.map((slot) => {
+                const start = new Date(String(slot.data.start_at)), end = new Date(String(slot.data.end_at));
+                const endDate = dateKey(end, timeZone) === dateKey(start, timeZone) ? "" : formatJalali(end, timeZone) + "، ";
+                return <small key={slot.id}>زمان انجام · {formatNumber(formatJalali(start, timeZone))}، {formatNumber(formatClock(start, timeZone))} تا {formatNumber(endDate + formatClock(end, timeZone))}</small>;
+              })}
+              {!slots.length && task.data.smart === true && !history && <small>هنوز زمانی اختصاص نیافته است.</small>}
               {(projectName || parent) && <small className="muted">{[projectName, parent && `زیرکار ${getTitle(parent)}`].filter(Boolean).join(" · ")}</small>}
               {readText(task, "description") && <p>{readText(task, "description")}</p>}
               <div className="tracking-summary muted">
                 {scheduled && <small>برنامهٔ {formatNumber(formatJalali(scheduled, timeZone))}</small>}
-                {due && <small>موعد {formatNumber(formatJalali(due, timeZone))}</small>}
+                {due && <small>موعد {formatNumber(formatJalali(due, timeZone))}، {formatNumber(formatClock(new Date(due), timeZone))}</small>}
                 {(estimated > 0 || logged > 0) && <small>تخمین {formatNumber(formatDuration(estimated))} · واقعی {formatNumber(formatDuration(logged))}</small>}
                 {estimated > 0 && logged > 0 && estimated !== logged && <small>اختلاف {formatNumber(formatDuration(Math.abs(logged - estimated)))} {logged > estimated ? "بیشتر" : "کمتر"}</small>}
               </div>
@@ -284,6 +299,13 @@ export function TasksPage({ inbox = false, initialOpen = false, initialProject =
                 <div className="tracking-summary">{task.data.tags.map((tag, index) => <Badge key={index}>{String(tag)}</Badge>)}</div>}
             </div>
             <div className="actions">
+              {!inbox && !history && !slots.length && !task.data.smart && due && estimated > 0 && task.data.schedule_type !== "fixed" && (!task.data.repeat || task.data.repeat === "none") &&
+                <Button variant="secondary" size="sm" disabled={changing !== null} onClick={async () => {
+                  setChanging(task.id);
+                  try { await save("task", { ...task.data, smart: true }, task.id); }
+                  catch (cause) { setError(formError(cause)); }
+                  finally { setChanging(null); }
+                }}>پیدا کردن زمان انجام</Button>}
               {inbox && <Button variant="secondary" size="sm" disabled={changing !== null} onClick={() => void changeStatus(task, "todo")}>انتقال به کارها</Button>}
               <Button variant="outline" size="sm" onClick={() => setEditor({ task })}>ویرایش</Button>
               <Button variant="ghost" size="sm" onClick={() => setEditor({ parent: task })}>زیرکار</Button>

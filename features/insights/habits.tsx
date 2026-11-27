@@ -1,4 +1,5 @@
 "use client";
+import { ArchiveTabs } from "@/features/tracking/archive";
 
 import { useState, type FormEvent } from "react";
 import { Flame, Plus } from "lucide-react";
@@ -229,12 +230,16 @@ export function HabitsPage() {
   const [editor, setEditor] = useState<PlannerRecord | null | undefined>(undefined);
   const [selected, setSelected] = useState("");
   const day = selected || today;
-  const habits = records.filter(({ kind }) => kind === "habit");
+  const [history, setHistory] = useState(false);
+  const past = (r: PlannerRecord) => r.data.status === "archived";
+  const all = records.filter(({ kind }) => kind === "habit");
+  const habits = all.filter((r) => past(r) === history);
   const logs = records.filter(({ kind }) => kind === "habit_log");
 
   return <div className="stack">
     <PageHeader title="عادت‌ها" description="ثبت روزانه و مشاهدهٔ استمرار عادت‌ها"
       actions={<Button onClick={() => setEditor(null)}><Plus size={17} /> عادت تازه</Button>} />
+    <ArchiveTabs history={history} onChange={setHistory} label="عادت‌های بایگانی" count={all.filter(past).length} />
     {editor !== undefined && <HabitEditor key={editor?.id ?? "new"} entry={editor} onClose={() => setEditor(undefined)} />}
     {habits.length > 0 && <Panel>
       <TimeNavigation period="day" range={{ start: day, end: addDays(day, 1) }} value={day} onChange={setSelected} label="تاریخ ثبت عادت" />
@@ -242,7 +247,7 @@ export function HabitsPage() {
     {habits.length > 0 ? <div className={styles.cardGrid}>
       {habits.map((habit) => <HabitCard key={habit.id} habit={habit} logs={logs} selectedDay={day} onDay={setSelected} onEdit={() => setEditor(habit)} />)}
     </div> : !loading && editor === undefined && <Panel>
-      <EmptyState icon={Flame} title="هنوز عادتی ایجاد نکرده‌اید." action={<Button onClick={() => setEditor(null)}>ایجاد اولین عادت</Button>} />
+      <EmptyState icon={Flame} title={history ? "بایگانی خالی است." : "هنوز عادتی ایجاد نکرده‌اید."} action={<Button onClick={() => setEditor(null)}>ایجاد اولین عادت</Button>} />
     </Panel>}
   </div>;
 }
