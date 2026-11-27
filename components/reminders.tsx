@@ -4,23 +4,60 @@ import { useData } from "@/lib/data/provider";
 import { todayKey, weekday, wallDateTime } from "@/lib/dates";
 import { readStudy, reviewDates } from "@/features/study/model";
 import { plannedBlocks } from "@/features/scheduling/model";
+import { useTracking } from "@/lib/tracking/provider";
 export function Reminders() {
   const { records } = useData();
+  const { timer, act, busy } = useTracking();
+  const [promptTimer, chooseTimer] = useState("");
   const seen = useRef(new Set<string>());
   const [message, set] = useState("");
   useEffect(() => {
     const p = records.find((r) => r.kind === "settings")?.data;
-    if (!p?.reminders_enabled) return;
-    const tz = String(p.timezone || "Asia/Tehran");
+    if (p?.reminders_enabled === false) return;
+    const tz = String(p?.timezone || "Asia/Tehran");
     function check() {
       const now = Date.now(),
         day = todayKey(tz),
         lead = Number(p?.reminder_lead_minutes ?? 10) * 60000;
-      const candidates = plannedBlocks(records, day, tz).map((b) => ({
-        key: b.id,
-        time: b.start.getTime(),
-        title: b.title,
-      }));
+      const blocks = plannedBlocks(records, day, tz);
+      const candidates = blocks
+        .filter((b) => +b.start > now)
+        .map((b) => ({
+          key: "before-" + b.id,
+          time: +b.start,
+          title: "به‌زودی · " + b.title,
+        }));
+      const active = blocks
+        .filter(
+          (b) =>
+            +b.start <= now &&
+            (b.source.data.milestone ? now - +b.start < 30000 : +b.end > now),
+        )
+        .at(-1);
+      if (active) {
+        const other =
+          timer?.status === "running" &&
+          Date.parse(String(timer.started_at)) < +active.start &&
+          (!active.taskId || active.taskId !== timer.task_id);
+        const key =
+          "start-" +
+          active.id +
+          "-" +
+          active.start.getTime() +
+          (other ? timer.id : "");
+        if (!seen.current.has(key + "0")) {
+          candidates.push({
+            key,
+            time: 0,
+            title:
+              "اکنون وقت " +
+              active.title +
+              " است." +
+              (other ? " تایمر قبلی هنوز روشن است." : ""),
+          });
+          if (other) chooseTimer(timer.id);
+        }
+      }
       for (const r of records) {
         if (
           r.kind === "task" &&
@@ -78,8 +115,7 @@ export function Reminders() {
       }
       const due = candidates.filter(
         (c) =>
-          c.time >= now - 60000 &&
-          c.time <= now + lead &&
+          (c.time === 0 || (c.time >= now - 60000 && c.time <= now + lead)) &&
           !seen.current.has(c.key + c.time),
       );
       const fresh = dailyAlerts.filter((a) => !seen.current.has(a.key));
@@ -96,18 +132,36 @@ export function Reminders() {
           navigator.serviceWorker
             ?.getRegistration()
             .then((reg) =>
-              reg?.showNotification("یادآوری MyPlanner", { body: msg }),
+              reg?.showNotification("یادآوری MyPlanner", {
+                body: msg,
+                tag: "myplanner-agenda",
+              }),
             )
             .catch(() => {});
       }
     }
     check();
     const i = setInterval(check, 30000);
-    return () => clearInterval(i);
-  }, [records]);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(i);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [records, timer]);
   return message ? (
     <div className="notice" role="status">
-      {message} <button onClick={() => set("")}>بستن</button>
+      {message}{" "}
+      {promptTimer &&
+        timer?.id === promptTimer &&
+        timer.status === "running" && (
+          <button
+            disabled={busy}
+            onClick={() => void act({ action: "stop", sessionId: promptTimer })}
+          >
+            پایان تایمر قبلی
+          </button>
+        )}{" "}
+      <button onClick={() => set("")}>بستن</button>
     </div>
   ) : null;
 }

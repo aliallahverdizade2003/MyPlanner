@@ -160,12 +160,25 @@ export function plannedBlocks(records: readonly PlannerRecord[], day: string, ti
   const start = dayStart(day, timeZone);
   const end = dayStart(addDays(day, 1), timeZone);
   const zone = timeZone ?? "Asia/Tehran";
-  return records.flatMap((record) => {
+  const blocks = records.flatMap((record) => {
     if (record.kind === "event") return getEventRecord(record, day, zone);
     if (record.kind === "class") return getClassRecord(record, day, zone);
     return [];
   }).filter((record) => record.start < end && record.end > start)
     .sort((a, b) => a.start.valueOf() - b.start.valueOf());
+  // Reserved study/work windows are capacity: only show the unused portion.
+  const occupied = blocks
+    .filter((block) => !block.source.data.reserve && !block.source.data.milestone)
+    .map((block) => ({ start: +block.start, end: +block.end }));
+  return blocks.flatMap((block) => {
+    if (!block.source.data.reserve) return [block];
+    return freeIntervals({ start: +block.start, end: +block.end }, occupied).map((slot) => ({
+      ...block,
+      id: block.id + ":" + slot.start,
+      start: new Date(slot.start),
+      end: new Date(slot.end),
+    }));
+  }).sort((a, b) => +a.start - +b.start);
 }
 
 export function totalPlannedSeconds(

@@ -110,7 +110,7 @@ export function SettingsPage() {
             <label>
               <input
                 type="checkbox"
-                checked={!!s.reminders_enabled}
+                checked={s.reminders_enabled!==false}
                 onChange={(e) =>
                   void save({ reminders_enabled: e.target.checked })
                 }

@@ -60,8 +60,7 @@ export function EventEditor({
     if (data.is_locked === true && !values.get("confirm")) return setNote("برای ویرایش رویداد قفل‌شده، تغییر را تأیید کنید.");
     setBusy(true);
     try {
-      await save("event", {
-        ...data,
+      await save("event", { ...data, pinned: data.generated ? true : data.pinned,
         title: String(values.get("title")).trim(), description: String(values.get("description") ?? ""),
         event_type: kind, start_at: first.toISOString(), end_at: last.toISOString(), time_zone: timeZone,
         project_id: project || undefined, task_id: String(values.get("task") ?? "") || undefined,

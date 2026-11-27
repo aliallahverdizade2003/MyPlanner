@@ -39,25 +39,27 @@ const recurrence = z.strictObject({
   exceptions: exceptions.optional(),
 });
 
+const results=z.record(z.string().max(80),z.strictObject({state:z.enum(["done","missed","partial"]),minutes:z.number().nonnegative().max(1440),reason:z.string().max(500).optional(),recovery:reference})).optional();
+const smartFields={agenda_category:label, smart:bool, urgent:bool, splittable:bool, min_minutes:count.optional(), night:bool};
 const schemas = {
   project: z.strictObject({
     title, description: text, color: color.optional(), icon: label, category: label, priority: priority.optional(),
     status: z.enum(["active", "paused", "archived"]).optional(), start_date: optionalDate, end_date: optionalDate,
     archived_at: optionalTimestamp, note: text,
   }).refine(row => !row.start_date || !row.end_date || row.start_date <= row.end_date),
-  task: z.strictObject({
+  task: z.strictObject({ ...smartFields,
     title, description: text, project_id: reference, parent_task_id: reference,
     status: z.enum(["inbox", "todo", "doing", "done", "cancelled"]).optional(), priority: priority.optional(),
     estimated_seconds: integer.optional(), scheduled_date: optionalDate, due_at: optionalTimestamp,
     completed_at: optionalTimestamp, tags, note: text, schedule_type: z.enum(["flexible", "fixed"]).optional(),
     repeat: z.enum(["none", "daily", "weekly"]).optional(), repeat_until: optionalDate,
   }),
-  event: z.strictObject({
+  event: z.strictObject({ results, agenda_category:label, reserve:bool, milestone:bool, generated:bool, pinned:bool, term:bool,
     title, description: text, project_id: reference, task_id: reference, event_type: types,
     start_at: timestamp, end_at: timestamp, is_fixed: bool, is_locked: bool, recurrence: recurrence.optional(),
     time_zone: timezone.optional(), source: z.enum(["planner", "template", "import", "manual"]).optional(),
   }).refine(row => Date.parse(row.start_at) < Date.parse(row.end_at)),
-  class: z.strictObject({
+  class: z.strictObject({ results,
     title, professor: label, location: label, weekday: z.number().int().min(0).max(6),
     start_time: time, end_time: time, start_date: date, end_date: date, color: color.optional(),
     description: text, repeat: bool, exceptions: exceptions.optional(), time_zone: timezone.optional(),
@@ -107,13 +109,13 @@ const schemas = {
     completed_dates: z.array(date).max(100),
   }),
   exam: z.strictObject({ title, subject_id: reference, date, note: text }),
-  settings: z.strictObject({
+  settings: z.strictObject({ qada:z.record(z.string().max(30),count).optional(), term_start:optionalDate, term_end:optionalDate, weekly_targets:z.record(z.string().max(120),z.number().nonnegative()).optional(),
     theme: z.enum(["light", "dark", "system"]).optional(), digits: z.enum(["fa", "en"]).optional(),
     timezone: timezone.optional(), display_name: label, dashboard_hidden: z.array(z.string().max(80)).max(30).optional(),
-    reminders_enabled: bool, reminder_lead_minutes: z.number().int().min(0).max(1440).optional(), browser_reminders: bool,
+    desktop_reminders:bool, reminders_enabled: bool, reminder_lead_minutes: z.number().int().min(0).max(1440).optional(), browser_reminders: bool,
     working_start: time.optional(), working_end: time.optional(), rest_minutes: z.number().int().min(0).max(1440).optional(),
   }).refine(row => !row.working_start || !row.working_end || row.working_start < row.working_end),
-  study_settings: z.strictObject({ enabled: z.boolean() }),
+  study_settings: z.strictObject({ qada:z.record(z.string().max(30),count).optional(), term_start:optionalDate, term_end:optionalDate, weekly_targets:z.record(z.string().max(120),z.number().nonnegative()).optional(), enabled: z.boolean() }),
 } satisfies Record<RecordKind, z.ZodType<Record<string, unknown>>>;
 
 export function recordDataSchema(kind: RecordKind): z.ZodType<Record<string, unknown>> {

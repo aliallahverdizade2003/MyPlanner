@@ -62,6 +62,7 @@ function TaskForm({ task, parent, initialProject, inbox, onClose }: {
     setSaving(true);
     try {
       await save("task", {
+        ...task?.data,
         title: formText(form, "title"),
         description: formText(form, "description"),
         project_id: projectId || parentProject || undefined,
